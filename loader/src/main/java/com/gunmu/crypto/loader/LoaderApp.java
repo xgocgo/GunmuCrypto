@@ -49,6 +49,7 @@ public final class LoaderApp extends Application {
     private Application originalApplication;
     private boolean debugLog;
     private boolean secureScreen;
+    private boolean testMode;
     private final StringBuilder debugBuf = new StringBuilder();
     private Uri debugUri;
 
@@ -150,36 +151,51 @@ public final class LoaderApp extends Application {
     private void runProtectionChecks(Encrypted meta) {
         int flags = meta.flags;
         secureScreen = (flags & Encrypted.FLAG_SECURE_SCREEN) != 0;
-        logStep("protection checks start: flags=" + flags);
+        testMode = (flags & Encrypted.FLAG_TEST_MODE) != 0;
+        logStep("protection checks start: flags=" + flags + " testMode=" + testMode);
         if ((flags & Encrypted.FLAG_ANTI_DEBUG) != 0) {
-            checkOrThrow("检测到调试器", EnvGuard.detectDebugger(this));
+            reportDetection("检测到调试器", EnvGuard.detectDebugger(this));
         }
         if ((flags & Encrypted.FLAG_ANTI_VM) != 0) {
-            checkOrThrow("检测到虚拟机/模拟器", EnvGuard.detectVm(this));
+            reportDetection("检测到虚拟机/模拟器", EnvGuard.detectVm(this));
         }
-        if ((flags & Encrypted.FLAG_ANTI_CAPTURE) != 0) {
-            checkOrThrow("检测到代理/抓包环境", EnvGuard.detectCapture(this));
+        if ((flags & Encrypted.FLAG_ANTI_PROXY) != 0) {
+            reportDetection("检测到系统代理/PAC", EnvGuard.detectProxy(this));
+        }
+        if ((flags & Encrypted.FLAG_ANTI_VPN) != 0) {
+            reportDetection("检测到 VPN 网络", EnvGuard.detectVpn(this));
+        }
+        if ((flags & Encrypted.FLAG_ANTI_USER_CA) != 0) {
+            reportDetection("检测到用户 CA 证书", EnvGuard.detectUserCa(this));
         }
         if ((flags & Encrypted.FLAG_ANTI_ROOT) != 0) {
-            checkOrThrow("检测到 Root 环境", EnvGuard.detectRoot(this));
+            reportDetection("检测到 Root 环境", EnvGuard.detectRoot(this));
         }
-        if ((flags & Encrypted.FLAG_ANTI_HOOK) != 0) {
-            checkOrThrow("检测到 Xposed/Frida 等 Hook", EnvGuard.detectHook(this));
+        if ((flags & Encrypted.FLAG_ANTI_XPOSED) != 0) {
+            reportDetection("检测到 Xposed/LSPosed", EnvGuard.detectXposed(this));
+        }
+        if ((flags & Encrypted.FLAG_ANTI_FRIDA) != 0) {
+            reportDetection("检测到 Frida/Hook 环境", EnvGuard.detectFrida(this));
         }
         if ((flags & Encrypted.FLAG_ANTI_MULTI) != 0) {
-            checkOrThrow("检测到多开/虚拟空间", EnvGuard.detectMulti(this));
+            reportDetection("检测到多开/虚拟空间", EnvGuard.detectMulti(this));
         }
         logStep("protection checks complete; secureScreen=" + secureScreen);
     }
 
-    private static void checkOrThrow(String label, List<String> reasons) {
+    private void reportDetection(String label, List<String> reasons) {
         if (reasons == null || reasons.isEmpty()) return;
         StringBuilder sb = new StringBuilder(label).append("：");
         for (int i = 0; i < reasons.size(); i++) {
             if (i > 0) sb.append(" | ");
             sb.append(reasons.get(i));
         }
-        throw new SecurityException(sb.toString());
+        String message = sb.toString();
+        if (testMode) {
+            logStep("DETECTED (test mode, continue): " + message);
+            return;
+        }
+        throw new SecurityException(message);
     }
 
     private void registerSecureScreen() {

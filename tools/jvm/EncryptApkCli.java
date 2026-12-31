@@ -9,7 +9,8 @@ public class EncryptApkCli {
         if (args.length < 9) {
             System.out.println("usage: EncryptApkCli in.apk out.apk method keystore storePass alias keyPass minSdk flags");
             System.out.println("flags bits: 1 sig-check, 2 anti-debug, 4 debug-log, 8 vm, "
-                    + "16 proxy/capture, 32 root, 64 hook, 128 multi-app, 256 secure-screen");
+                    + "16 proxy, 32 root, 64 xposed, 128 multi-app, 256 secure-screen, "
+                    + "512 user-CA, 1024 VPN, 2048 frida, 4096 test-mode");
             System.exit(1);
         }
         File input = new File(args[0]);

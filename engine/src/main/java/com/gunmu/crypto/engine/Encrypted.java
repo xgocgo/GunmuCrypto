@@ -14,11 +14,19 @@ public final class Encrypted {
     public static final int FLAG_ANTI_DEBUG = 2;
     public static final int FLAG_DEBUG_LOG = 4;
     public static final int FLAG_ANTI_VM = 8;
-    public static final int FLAG_ANTI_CAPTURE = 16;
+    public static final int FLAG_ANTI_PROXY = 16;
     public static final int FLAG_ANTI_ROOT = 32;
-    public static final int FLAG_ANTI_HOOK = 64;
+    public static final int FLAG_ANTI_XPOSED = 64;
     public static final int FLAG_ANTI_MULTI = 128;
     public static final int FLAG_SECURE_SCREEN = 256;
+    public static final int FLAG_ANTI_USER_CA = 512;
+    public static final int FLAG_ANTI_VPN = 1024;
+    public static final int FLAG_ANTI_FRIDA = 2048;
+    public static final int FLAG_TEST_MODE = 4096;
+
+    // 兼容旧名字
+    public static final int FLAG_ANTI_CAPTURE = FLAG_ANTI_PROXY;
+    public static final int FLAG_ANTI_HOOK = FLAG_ANTI_XPOSED;
 
     public String methodId = "";
     public byte[] payload;

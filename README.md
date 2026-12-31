@@ -5,7 +5,7 @@
 把 APK 里的 `classes*.dex` 整体加密，塞进一个轻量 loader，再用你自己的签名重新打包导出。
 从选择 APK、实测 14 种方案、给出三套推荐，到签名、导出、备份原文件，全部在手机上完成，**不需要联网，也不会上传任何 APK 或签名密钥**。
 
-[⬇️ 下载 v1.2](https://github.com/xgocgo/GunmuCrypto/releases/latest) · [🐛 问题反馈](https://github.com/xgocgo/GunmuCrypto/issues)
+[⬇️ 下载 v1.3](https://github.com/xgocgo/GunmuCrypto/releases/latest) · [🐛 问题反馈](https://github.com/xgocgo/GunmuCrypto/issues)
 
 ![Android](https://img.shields.io/badge/Android-10%2B-3DDC84)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Compose-7F52FF)
@@ -77,7 +77,7 @@
 </tr>
 </table>
 
-截图中的 APK 为测试样本，证书信息已打码。截图为 v1.1 界面；v1.2 在“加密配置”里新增了环境检测开关。
+截图中的 APK 为测试样本，证书信息已打码。截图为 v1.1 界面；v1.3 在“加密配置”里新增了环境检测开关。
 
 ## 隐私：完全本地
 
@@ -102,29 +102,33 @@
 - **搜索与排序**：按“加密时间 / 加密后大小 / 安全性”正序或反序排序；支持对称、混合、后量子、级联分类筛选。
 - **自定义签名**：导入 JKS / PKCS12，或一键生成 RSA-2048 自签名；显示证书 SHA-256、主题、密钥算法，以及是否与原包签名一致。
 - **覆盖安装原包**：新包与应用包名相同、签名一致时，Android 可以直接覆盖安装（仍需版本号不低于已安装版本）。
-- **启动保护**：签名校验、反调试、虚拟机/模拟器检测、防代理抓包、Root 检测、Xposed/Frida 检测、多开/虚拟空间检测、禁止截屏，全部可按需开关。
+- **启动保护**：签名校验、反调试、虚拟机/模拟器检测、系统代理、VPN、自定义 CA、Root、Xposed、Frida、多开/虚拟空间检测、禁止截屏，全部独立开关；另有“测试模式”，命中只记录不拦截。
 - **自动备份原文件**：详见下方[自动备份原文件](#自动备份原文件)。
 - **导出**：默认保存到 `Download/DSH-Go/`，支持直接安装，也支持通过系统文件选择器“另存为”。
 - **调试日志**：可选开关，会把 loader 每一步写进 `Download/DSH-Go/gm_loader_debug.txt`，方便反馈闪退问题。
 
 ## 启动保护
 
-加密时可以在“加密配置”里选择启动保护。除了原有的签名校验和反调试，v1.2 新增了以下检测；命中任意一项都会让加密后的 APK 在启动时抛出 `SecurityException`，界面表现为“解密失败：…”并停止启动。
+加密时可以在“加密配置”里选择启动保护。各检测是独立开关；命中任意一项会让加密后的 APK 在启动时抛出 `SecurityException`，界面表现为“解密失败：…”并停止启动。开启“测试模式”后，所有检测照常执行并写日志，但只记录不拦截。
 
 | 开关 | 检测内容 |
 | --- | --- |
 | **反调试** | `Debug.isDebuggerConnected`、等待调试器、`/proc/self/status` 的 `TracerPid` |
 | **虚拟机 / 模拟器检测** | `ro.kernel.qemu` / `ro.boot.qemu`、goldfish/ranchu 硬件、QEMU 设备文件、模拟器 fingerprint/product/model、DMI 和 `/proc/cpuinfo` 虚拟化标记、x86 ABI、容器 cgroup 等 |
-| **防代理 / 抓包检测** | `http.proxyHost` 等系统属性、`ProxySelector`、Android 全局 `http_proxy` / PAC、`ConnectivityManager.getDefaultProxy()`、VPN 传输与 tun/wg 网卡、`AndroidCAStore` 中用户安装的 CA 证书 |
+| **系统代理 / PAC 检测** | `http.proxyHost` 等系统属性、`ProxySelector`、Android 全局 `http_proxy` / PAC、`ConnectivityManager.getDefaultProxy()` |
+| **VPN 检测** | `ConnectivityManager` 的 VPN 传输网络、tun/wg 网卡 |
+| **自定义 CA 检测** | `AndroidCAStore` 中用户安装的 CA 证书；抓包工具常会安装用户 CA，但很多正常手机也有，因此默认关闭 |
 | **Root 检测** | `su` 二进制、Magisk / KernelSU / APatch 目录和挂载、`test-keys`、`ro.debuggable=1`、`ro.secure=0` |
-| **Xposed / Frida 检测** | XposedBridge/XposedHelpers/Substrate 类、栈帧、`/proc/self/maps` 中的 Frida/LSPosed/SandHook/Dobby 等标记、Frida 线程名和默认端口 27042/27043 |
+| **Xposed / LSPosed 检测** | XposedBridge/XposedHelpers/Substrate 类、栈帧、`/proc/self/maps` 中的 Xposed/Substrate 标记 |
+| **Frida / 通用 Hook 检测** | `/proc/self/maps` 中的 Frida/Gum/SandHook/Dobby/Whale/Epic 标记、Frida 线程名和默认端口 27042/27043 |
 | **多开 / 虚拟空间检测** | UID 与 PackageManager 中的 UID 是否一致、进程名是否异常、VirtualApp/Parallel Space 等框架的 maps 标记 |
 | **禁止截屏 / 录屏** | 通过 Activity 生命周期回调给加密后应用的每个窗口加 `FLAG_SECURE` |
+| **测试模式** | 所有检测照常运行并写调试日志，但命中时只记录、继续启动；适合共存测试和定位误报 |
 
 说明：
 
 - 这些是**检测与拦截**，不是 TLS 双向认证。业务侧如果需要更强的抓包防护，建议再配合证书固定、请求签名和双向 TLS。
-- 默认开启“虚拟机、防代理、Root、Xposed/Frida、多开”五项；禁止截屏、反调试默认关闭，可在加密配置里调整。
+- 默认开启“虚拟机、系统代理、VPN、Root、Xposed、Frida、多开”七项；自定义 CA、禁止截屏、反调试、测试模式默认关闭，可在加密配置里调整。
 - 检测是启发式的，越严格越可能把测试环境误判为风险环境。例如在模拟器里调试、开着 VPN、或为抓包安装过用户 CA 时，要先关闭对应开关。
 - 所有检测只读取本机信息，不发起网络请求；loader 不会申请额外权限，目标 APK 没有 `ACCESS_NETWORK_STATE` 时会自动跳过需要该权限的 VPN 检查。
 

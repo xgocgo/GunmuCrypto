@@ -171,7 +171,7 @@ final class EnvGuard {
         return out;
     }
 
-    static List<String> detectCapture(LoaderApp app) {
+    static List<String> detectProxy(LoaderApp app) {
         List<String> reasons = new ArrayList<>();
         try {
             String proxyHost = System.getProperty("http.proxyHost", "");
@@ -241,24 +241,36 @@ final class EnvGuard {
                         app.logStep("ConnectivityManager.getDefaultProxy failed: " + t);
                     }
                 }
-                boolean vpn = false;
+            }
+        } catch (Throwable t) {
+            app.logStep("ConnectivityManager check failed: " + t);
+        }
+
+        app.logStep("proxy indicators: " + reasons);
+        return reasons;
+    }
+
+    static List<String> detectVpn(LoaderApp app) {
+        List<String> reasons = new ArrayList<>();
+        try {
+            ConnectivityManager cm = (ConnectivityManager) app.getSystemService(
+                    Context.CONNECTIVITY_SERVICE);
+            if (cm != null) {
                 try {
                     for (Network network : cm.getAllNetworks()) {
                         NetworkCapabilities caps = cm.getNetworkCapabilities(network);
                         if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
-                            vpn = true;
+                            reasons.add("VPN 网络");
                             break;
                         }
                     }
                 } catch (Throwable t) {
                     app.logStep("VPN network check failed: " + t);
                 }
-                if (vpn) reasons.add("VPN 网络");
             }
         } catch (Throwable t) {
-            app.logStep("ConnectivityManager check failed: " + t);
+            app.logStep("ConnectivityManager VPN check failed: " + t);
         }
-
         try {
             Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
             while (interfaces != null && interfaces.hasMoreElements()) {
@@ -270,7 +282,12 @@ final class EnvGuard {
         } catch (Throwable t) {
             app.logStep("VPN interface check failed: " + t);
         }
+        app.logStep("VPN indicators: " + reasons);
+        return reasons;
+    }
 
+    static List<String> detectUserCa(LoaderApp app) {
+        List<String> reasons = new ArrayList<>();
         try {
             KeyStore store = KeyStore.getInstance("AndroidCAStore");
             store.load(null, null);
@@ -283,8 +300,7 @@ final class EnvGuard {
         } catch (Throwable t) {
             app.logStep("user CA check failed: " + t);
         }
-
-        app.logStep("capture indicators: " + reasons);
+        app.logStep("user CA indicators: " + reasons);
         return reasons;
     }
 
@@ -324,7 +340,7 @@ final class EnvGuard {
         return out;
     }
 
-    static List<String> detectHook(LoaderApp app) {
+    static List<String> detectXposed(LoaderApp app) {
         List<String> reasons = new ArrayList<>();
         String[] classes = {
                 "de.robv.android.xposed.XposedBridge",
@@ -342,8 +358,7 @@ final class EnvGuard {
         try {
             for (StackTraceElement element : new Throwable().getStackTrace()) {
                 String className = lower(element.getClassName());
-                if (className.contains("xposed") || className.contains("frida")
-                        || className.contains("substrate")) {
+                if (className.contains("xposed") || className.contains("substrate")) {
                     reasons.add("栈帧 " + element.getClassName());
                     break;
                 }
@@ -354,8 +369,7 @@ final class EnvGuard {
         try {
             String maps = lower(readFile("/proc/self/maps"));
             String[] markers = {
-                    "frida", "gum-js-loop", "gumjs", "xposed", "libsubstrate",
-                    "substrate", "libsandhook", "libdobby", "libwhale", "libepic"
+                    "xposed", "libsubstrate", "substrate"
             };
             for (String marker : markers) {
                 if (maps.contains(marker)) {
@@ -364,7 +378,38 @@ final class EnvGuard {
                 }
             }
         } catch (Throwable t) {
-            app.logStep("hook maps check failed: " + t);
+            app.logStep("xposed maps check failed: " + t);
+        }
+        app.logStep("Xposed indicators: " + reasons);
+        return reasons;
+    }
+
+    static List<String> detectFrida(LoaderApp app) {
+        List<String> reasons = new ArrayList<>();
+        try {
+            for (StackTraceElement element : new Throwable().getStackTrace()) {
+                if (lower(element.getClassName()).contains("frida")) {
+                    reasons.add("栈帧 " + element.getClassName());
+                    break;
+                }
+            }
+        } catch (Throwable t) {
+            app.logStep("Frida stack check failed: " + t);
+        }
+        try {
+            String maps = lower(readFile("/proc/self/maps"));
+            String[] markers = {
+                    "frida", "gum-js-loop", "gumjs", "libsandhook", "libdobby",
+                    "libwhale", "libepic"
+            };
+            for (String marker : markers) {
+                if (maps.contains(marker)) {
+                    reasons.add("maps 含 " + marker);
+                    break;
+                }
+            }
+        } catch (Throwable t) {
+            app.logStep("Frida maps check failed: " + t);
         }
         try {
             File[] tasks = new File("/proc/self/task").listFiles();
@@ -379,7 +424,7 @@ final class EnvGuard {
                 }
             }
         } catch (Throwable t) {
-            app.logStep("hook thread check failed: " + t);
+            app.logStep("Frida thread check failed: " + t);
         }
         try {
             if (hasListeningPort("/proc/net/tcp", "69A2")
@@ -391,7 +436,7 @@ final class EnvGuard {
         } catch (Throwable t) {
             app.logStep("Frida port check failed: " + t);
         }
-        app.logStep("hook indicators: " + reasons);
+        app.logStep("Frida indicators: " + reasons);
         return reasons;
     }
 

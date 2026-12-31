@@ -80,11 +80,15 @@ private fun ConfigContent(controller: AppController, methodId: String) {
     var signatureCheck by remember(methodId) { mutableStateOf(true) }
     var antiDebug by remember(methodId) { mutableStateOf(false) }
     var antiVm by remember(methodId) { mutableStateOf(true) }
-    var antiCapture by remember(methodId) { mutableStateOf(true) }
+    var antiProxy by remember(methodId) { mutableStateOf(true) }
+    var antiVpn by remember(methodId) { mutableStateOf(true) }
+    var antiUserCa by remember(methodId) { mutableStateOf(false) }
     var antiRoot by remember(methodId) { mutableStateOf(true) }
-    var antiHook by remember(methodId) { mutableStateOf(true) }
+    var antiXposed by remember(methodId) { mutableStateOf(true) }
+    var antiFrida by remember(methodId) { mutableStateOf(true) }
     var antiMulti by remember(methodId) { mutableStateOf(true) }
     var secureScreen by remember(methodId) { mutableStateOf(false) }
+    var testMode by remember(methodId) { mutableStateOf(false) }
     var debugLog by remember(methodId) { mutableStateOf(false) }
     val metric = if (controller.analysisDone) controller.benchmarks[methodId] else null
     val signer = controller.signer
@@ -157,10 +161,22 @@ private fun ConfigContent(controller: AppController, methodId: String) {
             onChange = { antiVm = it },
         )
         ToggleLine(
-            title = "防代理 / 抓包检测",
-            desc = "检测系统 HTTP 代理、VPN、PAC 和用户安装的 CA 证书",
-            checked = antiCapture,
-            onChange = { antiCapture = it },
+            title = "系统代理 / PAC 检测",
+            desc = "检测 http.proxyHost、ProxySelector、全局代理和 PAC",
+            checked = antiProxy,
+            onChange = { antiProxy = it },
+        )
+        ToggleLine(
+            title = "VPN 检测",
+            desc = "检测 VPN 传输网络和 tun/wg 网卡",
+            checked = antiVpn,
+            onChange = { antiVpn = it },
+        )
+        ToggleLine(
+            title = "自定义 CA 检测",
+            desc = "检测用户安装的 CA 证书；很多手机有用户 CA，默认关闭避免误判",
+            checked = antiUserCa,
+            onChange = { antiUserCa = it },
         )
         ToggleLine(
             title = "Root 检测",
@@ -169,10 +185,16 @@ private fun ConfigContent(controller: AppController, methodId: String) {
             onChange = { antiRoot = it },
         )
         ToggleLine(
-            title = "Xposed / Frida 检测",
-            desc = "检测 Xposed/LSPosed、Frida、Substrate 等运行时 Hook",
-            checked = antiHook,
-            onChange = { antiHook = it },
+            title = "Xposed / LSPosed 检测",
+            desc = "检测 XposedBridge、Substrate 类、栈帧和 maps 标记",
+            checked = antiXposed,
+            onChange = { antiXposed = it },
+        )
+        ToggleLine(
+            title = "Frida / 通用 Hook 检测",
+            desc = "检测 Frida maps/线程/端口以及 Dobby、SandHook 等",
+            checked = antiFrida,
+            onChange = { antiFrida = it },
         )
         ToggleLine(
             title = "多开 / 虚拟空间检测",
@@ -188,6 +210,12 @@ private fun ConfigContent(controller: AppController, methodId: String) {
             desc = "给加密后应用的窗口加 FLAG_SECURE",
             checked = secureScreen,
             onChange = { secureScreen = it },
+        )
+        ToggleLine(
+            title = "测试模式（命中只记录不拦截）",
+            desc = "所有检测照常运行并写日志，但不会阻止启动；适合共存测试和定位误报",
+            checked = testMode,
+            onChange = { testMode = it },
         )
         ToggleLine(
             title = "调试日志",
@@ -254,11 +282,15 @@ private fun ConfigContent(controller: AppController, methodId: String) {
                     if (signatureCheck) flags = flags or Encrypted.FLAG_SIGNATURE_CHECK
                     if (antiDebug) flags = flags or Encrypted.FLAG_ANTI_DEBUG
                     if (antiVm) flags = flags or Encrypted.FLAG_ANTI_VM
-                    if (antiCapture) flags = flags or Encrypted.FLAG_ANTI_CAPTURE
+                    if (antiProxy) flags = flags or Encrypted.FLAG_ANTI_PROXY
+                    if (antiVpn) flags = flags or Encrypted.FLAG_ANTI_VPN
+                    if (antiUserCa) flags = flags or Encrypted.FLAG_ANTI_USER_CA
                     if (antiRoot) flags = flags or Encrypted.FLAG_ANTI_ROOT
-                    if (antiHook) flags = flags or Encrypted.FLAG_ANTI_HOOK
+                    if (antiXposed) flags = flags or Encrypted.FLAG_ANTI_XPOSED
+                    if (antiFrida) flags = flags or Encrypted.FLAG_ANTI_FRIDA
                     if (antiMulti) flags = flags or Encrypted.FLAG_ANTI_MULTI
                     if (secureScreen) flags = flags or Encrypted.FLAG_SECURE_SCREEN
+                    if (testMode) flags = flags or Encrypted.FLAG_TEST_MODE
                     if (debugLog) flags = flags or Encrypted.FLAG_DEBUG_LOG
                     controller.startEncrypt(methodId, flags)
                 },
@@ -451,10 +483,14 @@ private fun FailedContent(controller: AppController, message: String) {
 private fun environmentLabels(flags: Int): String {
     val labels = mutableListOf<String>()
     if (flags and Encrypted.FLAG_ANTI_VM != 0) labels += "虚拟机"
-    if (flags and Encrypted.FLAG_ANTI_CAPTURE != 0) labels += "防抓包"
+    if (flags and Encrypted.FLAG_ANTI_PROXY != 0) labels += "系统代理"
+    if (flags and Encrypted.FLAG_ANTI_VPN != 0) labels += "VPN"
+    if (flags and Encrypted.FLAG_ANTI_USER_CA != 0) labels += "用户 CA"
     if (flags and Encrypted.FLAG_ANTI_ROOT != 0) labels += "Root"
-    if (flags and Encrypted.FLAG_ANTI_HOOK != 0) labels += "Hook"
+    if (flags and Encrypted.FLAG_ANTI_XPOSED != 0) labels += "Xposed"
+    if (flags and Encrypted.FLAG_ANTI_FRIDA != 0) labels += "Frida"
     if (flags and Encrypted.FLAG_ANTI_MULTI != 0) labels += "多开"
     if (flags and Encrypted.FLAG_SECURE_SCREEN != 0) labels += "禁截屏"
+    if (flags and Encrypted.FLAG_TEST_MODE != 0) labels += "测试模式"
     return labels.joinToString(" / ")
 }
