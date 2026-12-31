@@ -5,7 +5,7 @@
 把 APK 里的 `classes*.dex` 整体加密，塞进一个轻量 loader，再用你自己的签名重新打包导出。
 从选择 APK、实测 14 种方案、给出三套推荐，到签名、导出、备份原文件，全部在手机上完成，**不需要联网，也不会上传任何 APK 或签名密钥**。
 
-[⬇️ 下载 v1.1](https://github.com/xgocgo/GunmuCrypto/releases/latest) · [🐛 问题反馈](https://github.com/xgocgo/GunmuCrypto/issues)
+[⬇️ 下载 v1.2](https://github.com/xgocgo/GunmuCrypto/releases/latest) · [🐛 问题反馈](https://github.com/xgocgo/GunmuCrypto/issues)
 
 ![Android](https://img.shields.io/badge/Android-10%2B-3DDC84)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Compose-7F52FF)
@@ -20,6 +20,7 @@
 - [界面预览](#界面预览)
 - [隐私：完全本地](#隐私完全本地)
 - [功能](#功能)
+- [启动保护](#启动保护)
 - [14 种加密方案](#14-种加密方案)
 - [页面与流程](#页面与流程)
 - [使用](#使用)
@@ -76,7 +77,7 @@
 </tr>
 </table>
 
-截图中的 APK 为测试样本，证书信息已打码。
+截图中的 APK 为测试样本，证书信息已打码。截图为 v1.1 界面；v1.2 在“加密配置”里新增了环境检测开关。
 
 ## 隐私：完全本地
 
@@ -101,10 +102,31 @@
 - **搜索与排序**：按“加密时间 / 加密后大小 / 安全性”正序或反序排序；支持对称、混合、后量子、级联分类筛选。
 - **自定义签名**：导入 JKS / PKCS12，或一键生成 RSA-2048 自签名；显示证书 SHA-256、主题、密钥算法，以及是否与原包签名一致。
 - **覆盖安装原包**：新包与应用包名相同、签名一致时，Android 可以直接覆盖安装（仍需版本号不低于已安装版本）。
-- **签名校验 / 反调试**：可选开关。开启签名校验后，APK 被别的证书重签会在启动时拒绝；反调试检测到调试器会停止启动。
+- **启动保护**：签名校验、反调试、虚拟机/模拟器检测、防代理抓包、Root 检测、Xposed/Frida 检测、多开/虚拟空间检测、禁止截屏，全部可按需开关。
 - **自动备份原文件**：详见下方[自动备份原文件](#自动备份原文件)。
 - **导出**：默认保存到 `Download/DSH-Go/`，支持直接安装，也支持通过系统文件选择器“另存为”。
 - **调试日志**：可选开关，会把 loader 每一步写进 `Download/DSH-Go/gm_loader_debug.txt`，方便反馈闪退问题。
+
+## 启动保护
+
+加密时可以在“加密配置”里选择启动保护。除了原有的签名校验和反调试，v1.2 新增了以下检测；命中任意一项都会让加密后的 APK 在启动时抛出 `SecurityException`，界面表现为“解密失败：…”并停止启动。
+
+| 开关 | 检测内容 |
+| --- | --- |
+| **反调试** | `Debug.isDebuggerConnected`、等待调试器、`/proc/self/status` 的 `TracerPid` |
+| **虚拟机 / 模拟器检测** | `ro.kernel.qemu` / `ro.boot.qemu`、goldfish/ranchu 硬件、QEMU 设备文件、模拟器 fingerprint/product/model、DMI 和 `/proc/cpuinfo` 虚拟化标记、x86 ABI、容器 cgroup 等 |
+| **防代理 / 抓包检测** | `http.proxyHost` 等系统属性、`ProxySelector`、Android 全局 `http_proxy` / PAC、`ConnectivityManager.getDefaultProxy()`、VPN 传输与 tun/wg 网卡、`AndroidCAStore` 中用户安装的 CA 证书 |
+| **Root 检测** | `su` 二进制、Magisk / KernelSU / APatch 目录和挂载、`test-keys`、`ro.debuggable=1`、`ro.secure=0` |
+| **Xposed / Frida 检测** | XposedBridge/XposedHelpers/Substrate 类、栈帧、`/proc/self/maps` 中的 Frida/LSPosed/SandHook/Dobby 等标记、Frida 线程名和默认端口 27042/27043 |
+| **多开 / 虚拟空间检测** | UID 与 PackageManager 中的 UID 是否一致、进程名是否异常、VirtualApp/Parallel Space 等框架的 maps 标记 |
+| **禁止截屏 / 录屏** | 通过 Activity 生命周期回调给加密后应用的每个窗口加 `FLAG_SECURE` |
+
+说明：
+
+- 这些是**检测与拦截**，不是 TLS 双向认证。业务侧如果需要更强的抓包防护，建议再配合证书固定、请求签名和双向 TLS。
+- 默认开启“虚拟机、防代理、Root、Xposed/Frida、多开”五项；禁止截屏、反调试默认关闭，可在加密配置里调整。
+- 检测是启发式的，越严格越可能把测试环境误判为风险环境。例如在模拟器里调试、开着 VPN、或为抓包安装过用户 CA 时，要先关闭对应开关。
+- 所有检测只读取本机信息，不发起网络请求；loader 不会申请额外权限，目标 APK 没有 `ACCESS_NETWORK_STATE` 时会自动跳过需要该权限的 VPN 检查。
 
 ## 14 种加密方案
 
@@ -144,7 +166,7 @@
    - 导入 JKS / PKCS12，或生成新的 RSA-2048 签名。
 4. **加密配置弹窗**
    - 显示方案摘要、预估体积与耗时。
-   - 可选：签名校验、反调试、调试日志。
+   - 可选：签名校验、反调试、虚拟机/代理/Root/Hook/多开检测、禁止截屏、调试日志。
    - 执行后进入结果页：可安装、另存为，并显示原文件备份结果。
 
 ## 使用
@@ -200,7 +222,7 @@ flowchart LR
 - 密钥封装：对称方案把 DEK 放进元数据；混合方案用 RSA-OAEP、ECDH P-256、ML-KEM-768 或 ML-KEM+X25519 封装 DEK。
 - Manifest：用 `loader.dex` 替换 `classes.dex` 后，把 `<application android:name>` 指向 `com.gunmu.crypto.loader.LoaderApp`。
   - 这个属性按资源 ID 顺序写入；Android 14 对二进制 XML 的属性顺序是按资源 ID 读取的，顺序不对会找不到 Application 类。
-- Loader：在 `attachBaseContext` 中读取 `assets/gm/meta.bin` 和 `payload.bin`，验证签名（可选）、反调试（可选）、解密 DEX，写出到应用私有目录，再通过 `DexClassLoader` + 反射合并 `dexElements`。
+- Loader：在 `attachBaseContext` 中读取 `assets/gm/meta.bin` 和 `payload.bin`，按开关执行签名校验、反调试、虚拟机/代理/Root/Hook/多开检测，再解密 DEX，写出到应用私有目录，通过 `DexClassLoader` + 反射合并 `dexElements`。
 - 签名：使用内嵌的 `apksigner`（Android SDK 的 apksig 库）完成 v1 / v2 / v3 签名。
 
 ## 已知限制
@@ -213,6 +235,7 @@ flowchart LR
 - **工具要求 Android 10+**（minSdk 29）。被加密包的 loader minSdk 为 21，但目前真机验证环境是 Android 14 / arm64；旧系统上如遇问题请带调试日志反馈。
 - **安全评分是相对值**。用于选择方案，不代表第三方安全认证；RSA-4096、ML-KEM 等方案在低端设备上的分析耗时会明显更高。
 - **loader 日志只在开启“调试日志”后产生**。日志里不会写密钥，但会包含包名、方案、签名证书摘要等元信息；分享到公开 issue 前请自行检查。
+- **环境检测是启发式的**。Root、Hook、代理、用户 CA、模拟器都可能因为测试环境或厂商实现被命中；必要时先关闭对应开关再加密。
 
 ## 项目结构
 
@@ -288,7 +311,7 @@ JVM 自检会验证：
 
 APK 结构还可以用 `apksigner verify` 和 `aapt2 dump badging` 检查。
 
-在 Android 真机上测试大包前，建议先打开“调试日志”；如果 loader 启动失败，结果页或 `Download/DSH-Go/gm_loader_debug.txt` 会留下线索。
+在 Android 真机上测试大包前，建议先打开“调试日志”；如果 loader 启动失败（包括环境检测拦截），结果页或 `Download/DSH-Go/gm_loader_debug.txt` 会留下线索。
 
 ## License
 
@@ -298,4 +321,4 @@ APK 结构还可以用 `apksigner verify` 和 `aapt2 dump badging` 检查。
 
 ### English (short)
 
-**GunmuCrypto** is a fully offline Android tool that encrypts the DEX files of an APK, injects a tiny loader, and repackages/signs it with your own key. It supports 14 schemes including AES-GCM, ChaCha20-Poly1305, RSA, ECDH, ML-KEM-768, and hybrid post-quantum constructions. All analysis, benchmarking, encryption, signing and export happen on-device. The app does **not** request the `INTERNET` permission and contains no analytics, ads, or cloud services; imported signing material stays in app-private storage. Tested on Android 14 (arm64).
+**GunmuCrypto** is a fully offline Android tool that encrypts the DEX files of an APK, injects a tiny loader, and repackages/signs it with your own key. It supports 14 schemes including AES-GCM, ChaCha20-Poly1305, RSA, ECDH, ML-KEM-768, and hybrid post-quantum constructions. The loader can additionally run signature checks, anti-debugging, emulator/VM detection, proxy/VPN/user-CA capture detection, root/Xposed/Frida checks, multi-app detection, and FLAG_SECURE. All analysis, benchmarking, encryption, signing and export happen on-device. The app does **not** request the `INTERNET` permission and contains no analytics, ads, or cloud services; imported signing material stays in app-private storage. Tested on Android 14 (arm64).

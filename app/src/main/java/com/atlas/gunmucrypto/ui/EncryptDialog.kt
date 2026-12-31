@@ -79,6 +79,12 @@ private fun ConfigContent(controller: AppController, methodId: String) {
     val method = MethodCatalog.find(methodId) ?: return
     var signatureCheck by remember(methodId) { mutableStateOf(true) }
     var antiDebug by remember(methodId) { mutableStateOf(false) }
+    var antiVm by remember(methodId) { mutableStateOf(true) }
+    var antiCapture by remember(methodId) { mutableStateOf(true) }
+    var antiRoot by remember(methodId) { mutableStateOf(true) }
+    var antiHook by remember(methodId) { mutableStateOf(true) }
+    var antiMulti by remember(methodId) { mutableStateOf(true) }
+    var secureScreen by remember(methodId) { mutableStateOf(false) }
     var debugLog by remember(methodId) { mutableStateOf(false) }
     val metric = if (controller.analysisDone) controller.benchmarks[methodId] else null
     val signer = controller.signer
@@ -121,7 +127,7 @@ private fun ConfigContent(controller: AppController, methodId: String) {
             sizeCaption = if (metric != null) "预估输出大小" else "参考额外体积",
         )
         Spacer(Modifier.height(14.dp))
-        Text("功能开关", color = GmColors.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text("启动保护", color = GmColors.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
         ToggleLine(
             title = "APK 签名校验",
@@ -131,13 +137,61 @@ private fun ConfigContent(controller: AppController, methodId: String) {
         )
         ToggleLine(
             title = "反调试检测",
-            desc = "检测到调试器连接时停止启动；做深度动态分析时再开",
+            desc = "检测到调试器或 ptrace 跟踪时停止启动；做动态分析时再开",
             checked = antiDebug,
             onChange = { antiDebug = it },
         )
+        Spacer(Modifier.height(6.dp))
+        Text("运行环境检测", color = GmColors.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "命中会在启动时显示“解密失败：…”并停止；在模拟器/代理/已 root 环境测试时可逐项关闭。",
+            color = GmColors.Muted,
+            fontSize = 10.sp,
+            lineHeight = 14.sp,
+        )
+        ToggleLine(
+            title = "虚拟机 / 模拟器检测",
+            desc = "检测 QEMU、Android 模拟器、云手机等虚拟设备特征",
+            checked = antiVm,
+            onChange = { antiVm = it },
+        )
+        ToggleLine(
+            title = "防代理 / 抓包检测",
+            desc = "检测系统 HTTP 代理、VPN、PAC 和用户安装的 CA 证书",
+            checked = antiCapture,
+            onChange = { antiCapture = it },
+        )
+        ToggleLine(
+            title = "Root 检测",
+            desc = "检测 su、Magisk、KernelSU、APatch 等 root 痕迹",
+            checked = antiRoot,
+            onChange = { antiRoot = it },
+        )
+        ToggleLine(
+            title = "Xposed / Frida 检测",
+            desc = "检测 Xposed/LSPosed、Frida、Substrate 等运行时 Hook",
+            checked = antiHook,
+            onChange = { antiHook = it },
+        )
+        ToggleLine(
+            title = "多开 / 虚拟空间检测",
+            desc = "检测 VirtualApp、Parallel Space、异常进程名和 UID",
+            checked = antiMulti,
+            onChange = { antiMulti = it },
+        )
+        Spacer(Modifier.height(6.dp))
+        Text("界面与诊断", color = GmColors.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(2.dp))
+        ToggleLine(
+            title = "禁止截屏 / 录屏",
+            desc = "给加密后应用的窗口加 FLAG_SECURE",
+            checked = secureScreen,
+            onChange = { secureScreen = it },
+        )
         ToggleLine(
             title = "调试日志",
-            desc = "把 loader 解密/加载步骤写到 Download/DSH-Go/gm_loader_debug.txt",
+            desc = "把 loader 解密、加载和检测步骤写到 Download/DSH-Go/gm_loader_debug.txt",
             checked = debugLog,
             onChange = { debugLog = it },
         )
@@ -199,6 +253,12 @@ private fun ConfigContent(controller: AppController, methodId: String) {
                     var flags = 0
                     if (signatureCheck) flags = flags or Encrypted.FLAG_SIGNATURE_CHECK
                     if (antiDebug) flags = flags or Encrypted.FLAG_ANTI_DEBUG
+                    if (antiVm) flags = flags or Encrypted.FLAG_ANTI_VM
+                    if (antiCapture) flags = flags or Encrypted.FLAG_ANTI_CAPTURE
+                    if (antiRoot) flags = flags or Encrypted.FLAG_ANTI_ROOT
+                    if (antiHook) flags = flags or Encrypted.FLAG_ANTI_HOOK
+                    if (antiMulti) flags = flags or Encrypted.FLAG_ANTI_MULTI
+                    if (secureScreen) flags = flags or Encrypted.FLAG_SECURE_SCREEN
                     if (debugLog) flags = flags or Encrypted.FLAG_DEBUG_LOG
                     controller.startEncrypt(methodId, flags)
                 },
@@ -315,6 +375,16 @@ private fun DoneContent(controller: AppController, result: EncryptResult) {
                 color = GmColors.Muted,
                 fontSize = 10.sp,
             )
+            val envLabels = environmentLabels(result.protectionFlags)
+            if (envLabels.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "环境检测: $envLabels",
+                    color = GmColors.Muted,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                )
+            }
             if (result.backupMessage != null) {
                 Spacer(Modifier.height(5.dp))
                 Text(
@@ -376,4 +446,15 @@ private fun FailedContent(controller: AppController, message: String) {
             modifier = Modifier.fillMaxWidth(),
         )
     }
+}
+
+private fun environmentLabels(flags: Int): String {
+    val labels = mutableListOf<String>()
+    if (flags and Encrypted.FLAG_ANTI_VM != 0) labels += "虚拟机"
+    if (flags and Encrypted.FLAG_ANTI_CAPTURE != 0) labels += "防抓包"
+    if (flags and Encrypted.FLAG_ANTI_ROOT != 0) labels += "Root"
+    if (flags and Encrypted.FLAG_ANTI_HOOK != 0) labels += "Hook"
+    if (flags and Encrypted.FLAG_ANTI_MULTI != 0) labels += "多开"
+    if (flags and Encrypted.FLAG_SECURE_SCREEN != 0) labels += "禁截屏"
+    return labels.joinToString(" / ")
 }

@@ -1,5 +1,6 @@
 package com.gunmu.crypto.loader;
 
+import android.app.Activity;
 import android.app.Application;
 import android.content.ContentValues;
 import android.content.Context;
@@ -9,10 +10,12 @@ import android.content.pm.Signature;
 import android.content.pm.SigningInfo;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Debug;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Log;
+import android.view.WindowManager;
 import android.widget.Toast;
 
 import com.gunmu.crypto.engine.CryptoEngine;
@@ -45,6 +48,7 @@ public final class LoaderApp extends Application {
     private static final boolean FORCE_DEBUG_LOG = false;
     private Application originalApplication;
     private boolean debugLog;
+    private boolean secureScreen;
     private final StringBuilder debugBuf = new StringBuilder();
     private Uri debugUri;
 
@@ -77,11 +81,8 @@ public final class LoaderApp extends Application {
                     if (!debugLog) throw sigErr;
                 }
             }
-            if ((meta.flags & Encrypted.FLAG_ANTI_DEBUG) != 0) {
-                if (Debug.isDebuggerConnected() || Debug.waitingForDebugger()) {
-                    throw new SecurityException("检测到调试器");
-                }
-            }
+            exemptHiddenApi();
+            runProtectionChecks(meta);
             byte[] plain = CryptoEngine.decrypt(payload, meta);
             logStep("decrypted payload: " + plain.length + " bytes");
             List<DexContainer.Entry> dexes = DexContainer.decode(plain);
@@ -108,7 +109,6 @@ public final class LoaderApp extends Application {
             DexClassLoader loader = new DexClassLoader(dexPath.toString(),
                     optDir.getAbsolutePath(), null, getClassLoader());
             logStep("DexClassLoader created; parent=" + getClassLoader());
-            exemptHiddenApi();
             appendDexElements(getClassLoader(), loader);
             logStep("dexElements appended");
 
@@ -141,8 +141,87 @@ public final class LoaderApp extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        if (secureScreen) registerSecureScreen();
         if (originalApplication != null) {
             originalApplication.onCreate();
+        }
+    }
+
+    private void runProtectionChecks(Encrypted meta) {
+        int flags = meta.flags;
+        secureScreen = (flags & Encrypted.FLAG_SECURE_SCREEN) != 0;
+        logStep("protection checks start: flags=" + flags);
+        if ((flags & Encrypted.FLAG_ANTI_DEBUG) != 0) {
+            checkOrThrow("检测到调试器", EnvGuard.detectDebugger(this));
+        }
+        if ((flags & Encrypted.FLAG_ANTI_VM) != 0) {
+            checkOrThrow("检测到虚拟机/模拟器", EnvGuard.detectVm(this));
+        }
+        if ((flags & Encrypted.FLAG_ANTI_CAPTURE) != 0) {
+            checkOrThrow("检测到代理/抓包环境", EnvGuard.detectCapture(this));
+        }
+        if ((flags & Encrypted.FLAG_ANTI_ROOT) != 0) {
+            checkOrThrow("检测到 Root 环境", EnvGuard.detectRoot(this));
+        }
+        if ((flags & Encrypted.FLAG_ANTI_HOOK) != 0) {
+            checkOrThrow("检测到 Xposed/Frida 等 Hook", EnvGuard.detectHook(this));
+        }
+        if ((flags & Encrypted.FLAG_ANTI_MULTI) != 0) {
+            checkOrThrow("检测到多开/虚拟空间", EnvGuard.detectMulti(this));
+        }
+        logStep("protection checks complete; secureScreen=" + secureScreen);
+    }
+
+    private static void checkOrThrow(String label, List<String> reasons) {
+        if (reasons == null || reasons.isEmpty()) return;
+        StringBuilder sb = new StringBuilder(label).append("：");
+        for (int i = 0; i < reasons.size(); i++) {
+            if (i > 0) sb.append(" | ");
+            sb.append(reasons.get(i));
+        }
+        throw new SecurityException(sb.toString());
+    }
+
+    private void registerSecureScreen() {
+        registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
+            @Override
+            public void onActivityCreated(Activity activity, Bundle savedInstanceState) {
+                secure(activity);
+            }
+
+            @Override
+            public void onActivityStarted(Activity activity) {
+                secure(activity);
+            }
+
+            @Override
+            public void onActivityResumed(Activity activity) {
+                secure(activity);
+            }
+
+            @Override
+            public void onActivityPaused(Activity activity) {
+            }
+
+            @Override
+            public void onActivityStopped(Activity activity) {
+            }
+
+            @Override
+            public void onActivitySaveInstanceState(Activity activity, Bundle outState) {
+            }
+
+            @Override
+            public void onActivityDestroyed(Activity activity) {
+            }
+        });
+        logStep("FLAG_SECURE activity callback registered");
+    }
+
+    private static void secure(Activity activity) {
+        try {
+            activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        } catch (Throwable ignored) {
         }
     }
 
@@ -250,7 +329,7 @@ public final class LoaderApp extends Application {
         }
     }
 
-    private void logStep(String message) {
+    void logStep(String message) {
         Log.i(TAG, message);
         if (!debugLog) return;
         debugBuf.append(message).append('\n');

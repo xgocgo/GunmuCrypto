@@ -20,7 +20,8 @@ javac -encoding UTF-8 -source 8 -target 8 -Xlint:none -classpath "$AJ" -d "$OUT/
   engine/src/main/java/com/gunmu/crypto/engine/CryptoEngine.java \
   engine/src/main/java/com/gunmu/crypto/engine/Encrypted.java \
   engine/src/main/java/com/gunmu/crypto/engine/DexContainer.java \
-  loader/src/main/java/com/gunmu/crypto/loader/LoaderApp.java
+  loader/src/main/java/com/gunmu/crypto/loader/LoaderApp.java \
+  loader/src/main/java/com/gunmu/crypto/loader/EnvGuard.java
 
 "$BUILD_TOOLS/d8" --lib "$AJ" --min-api 21 --output "$OUT/dex" \
   $(find "$OUT/classes" -name '*.class')
